@@ -57,11 +57,15 @@ export const useSession = create<SessionState>()(
 
       refresh: async () => {
         try {
-          const res = await fetch("/api/auth/me", { credentials: "include" });
-          if (!res.ok) {
+          const res = await fetch("/api/auth/me", {
+            credentials: "include",
+            cache: "no-store",
+          });
+          if (res.status === 401 || res.status === 403) {
             set({ currentUserId: null, role: null, user: null, hydrated: true });
             return;
           }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = (await res.json()) as { user: User };
           set({
             currentUserId: data.user.id,
@@ -70,7 +74,17 @@ export const useSession = create<SessionState>()(
             hydrated: true,
           });
         } catch {
-          set({ currentUserId: null, role: null, user: null, hydrated: true });
+          // Tarmoq/server xatosi — bu "chiqib ketish" emas. Mobil internetda
+          // bir lahzalik uzilish foydalanuvchini login sahifasiga otib
+          // yubormasligi kerak: avvalgi (saqlangan) sessiyani qoldirib,
+          // biroz kutib qayta tekshiramiz.
+          const prev = get();
+          if (prev.currentUserId) {
+            set({ hydrated: true });
+            setTimeout(() => void get().refresh(), 3000);
+          } else {
+            set({ currentUserId: null, role: null, user: null, hydrated: true });
+          }
         }
       },
 

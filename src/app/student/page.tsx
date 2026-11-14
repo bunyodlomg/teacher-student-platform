@@ -5,19 +5,28 @@ import { AssignmentCard } from "@/components/student/AssignmentCard";
 import { PostCard } from "@/components/feed/PostCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatCard } from "@/components/ui/StatCard";
+import { Monogram } from "@/components/ui/Monogram";
 import { Aurora } from "@/components/motion";
 import {
   assignmentsForStudent,
   effectiveStatus,
   feedForUser,
   getUser,
+  groupsForUser,
   studentStats,
   submissionFor,
 } from "@/lib/selectors";
 import { useData } from "@/store/data";
 import { useSession } from "@/store/session";
 import { daysUntil, formatDateLong } from "@/lib/utils";
-import { CalendarClock, Flame, ListTodo, PartyPopper, Trophy } from "lucide-react";
+import {
+  CalendarClock,
+  ChevronRight,
+  Flame,
+  ListTodo,
+  PartyPopper,
+  Trophy,
+} from "lucide-react";
 import Link from "next/link";
 
 function greeting() {
@@ -47,6 +56,7 @@ export default function StudentDashboard() {
     .slice(0, 4);
 
   const recent = feedForUser(posts, groups, userId, "student").slice(0, 3);
+  const myGroups = groupsForUser(groups, userId, "student");
 
   return (
     <div className="relative">
@@ -90,6 +100,39 @@ export default function StudentDashboard() {
           delay={0.18}
         />
       </div>
+
+      {/* Guruhlarim — telefonda yon menyu yashirin, shu sabab guruhlar
+          bosh sahifada ham ko'rinadi (katta ekranda sidebar'da bor). */}
+      {myGroups.length > 0 && (
+        <section className="mt-8 lg:hidden">
+          <h2 className="mb-3 font-display text-base font-semibold text-ink">
+            Guruhlarim
+            <span className="ml-2 rounded-full bg-elevated px-2 py-0.5 text-[11px] font-medium text-muted">
+              {myGroups.length}
+            </span>
+          </h2>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {myGroups.map((g) => (
+              <Link
+                key={g.id}
+                href={`/student/groups/${g.id}`}
+                className="glass-card flex items-center gap-3 rounded-xl border border-border px-3 py-2.5 transition-colors hover:border-accent/30"
+              >
+                <Monogram label={g.subject} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-ink">
+                    {g.name}
+                  </span>
+                  <span className="block truncate text-[12px] text-muted">
+                    {g.subject}
+                  </span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-5">
         {/* Navbatda */}

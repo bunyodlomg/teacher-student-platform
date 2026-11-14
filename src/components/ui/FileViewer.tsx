@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Download, FileQuestion, Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { PdfPages } from "./PdfPages";
 
 /** Media ustida "saqlash" kontekst menyusini bloklaydi (yuklab olishni kamaytirish). */
 const blockSave = (e: React.SyntheticEvent) => e.preventDefault();
@@ -170,6 +171,7 @@ function Body({ file }: { file: Attachment }) {
             src={url}
             controls
             autoPlay
+            playsInline
             controlsList="nodownload"
             disablePictureInPicture
             onContextMenu={blockSave}
@@ -195,7 +197,21 @@ function Body({ file }: { file: Attachment }) {
   }
 }
 
+/**
+ * iPhone/iPad/Android brauzerlari iframe ichidagi PDF'ni to'liq ko'rsatmaydi
+ * (faqat 1-sahifa yoki bo'sh oyna). iPadOS 13+ o'zini "Macintosh" deb
+ * tanishtiradi — shuning uchun touch nuqtalari bilan ham tekshiramiz.
+ */
+function isMobileBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;
+  return /Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+}
+
 function PdfFrame({ src, title }: { src: string; title: string }) {
+  const [mobile] = useState(isMobileBrowser);
+  if (mobile) return <PdfPages src={src} title={title} />;
   return (
     <iframe
       src={`${src}#view=FitH`}

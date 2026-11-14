@@ -228,6 +228,13 @@ const upsertById = <T extends { id: string }>(list: T[], item: T): T[] => {
 };
 
 let wired = false;
+// Tarmoq xatosida /api/state ni qayta so'rash (mobil internet uzilib-ulanadi).
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryCount = 0;
+const MAX_RETRIES = 5;
+// Oxirgi muvaffaqiyatli yuklash vaqti — fonga o'tib qaytganda eskirganini bilish uchun.
+let lastLoadedAt = 0;
+const STALE_MS = 30_000;
 // posts already reported as viewed this session — avoids re-hitting the API
 const seenViews = new Set<string>();
 
@@ -246,13 +253,35 @@ export const useData = create<DataState>()((set, get) => ({
   bootstrap: async () => {
     if (get().loading) return;
     set({ loading: true });
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    // Vaqtinchalik xato (tarmoq/5xx) — orqaga chekinish bilan qayta urinamiz.
+    // Aks holda bitta muvaffaqiyatsiz so'rov ilovani bo'sh (guruhsiz) qoldiradi.
+    const scheduleRetry = () => {
+      if (retryCount >= MAX_RETRIES) return;
+      const delay = Math.min(1000 * 2 ** retryCount, 15_000);
+      retryCount++;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        get().bootstrap();
+      }, delay);
+    };
     try {
-      const res = await fetch("/api/state", { credentials: "include" });
+      const res = await fetch("/api/state", {
+        credentials: "include",
+        // iOS Safari GET javoblarini keshlab, eski holatni ko'rsatishi mumkin.
+        cache: "no-store",
+      });
       if (!res.ok) {
         set({ loading: false });
+        if (res.status !== 401 && res.status !== 403) scheduleRetry();
         return;
       }
       const s = await res.json();
+      retryCount = 0;
+      lastLoadedAt = Date.now();
       set({
         users: s.users ?? [],
         groups: s.groups ?? [],
@@ -338,14 +367,48 @@ export const useData = create<DataState>()((set, get) => ({
           set({ loading: false });
           get().bootstrap();
         });
+
+        // Socket uzilib qayta ulandi (iPhone'da ekran o'chganda / tab fonga
+        // o'tganda albatta uziladi). Shu oraliqda kelgan eventlar (yangi post,
+        // guruhga qo'shilish — state:refresh) yo'qolgan — holatni qayta yuklaymiz.
+        socket.io.on("reconnect", () => {
+          if (get().loaded) get().bootstrap();
+        });
+
+        // Sahifa fonda uzoq turib qaytganda (Safari tabni muzlatadi, socket
+        // qayta ulanmasligi ham mumkin) — eskirgan bo'lsa yangilaymiz.
+        if (typeof document !== "undefined") {
+          const refreshIfStale = () => {
+            if (document.visibilityState !== "visible") return;
+            if (!get().loaded) return;
+            if (Date.now() - lastLoadedAt < STALE_MS) return;
+            if (!socket.connected) socket.connect();
+            get().bootstrap();
+          };
+          document.addEventListener("visibilitychange", refreshIfStale);
+          window.addEventListener("pageshow", (e) => {
+            // bfcache'dan tiklangan sahifa — har doim eskirgan
+            if ((e as PageTransitionEvent).persisted) lastLoadedAt = 0;
+            refreshIfStale();
+          });
+          window.addEventListener("online", () => {
+            lastLoadedAt = 0;
+            refreshIfStale();
+          });
+        }
       }
     } catch {
       set({ loading: false });
+      scheduleRetry();
     }
   },
 
   clear: () => {
     seenViews.clear();
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    retryCount = 0;
+    lastLoadedAt = 0;
     set({
       users: [],
       groups: [],

@@ -80,6 +80,7 @@ export function PostAttachments({
           src={a.url}
           controls
           preload="metadata"
+          playsInline
           controlsList="nodownload"
           disablePictureInPicture
           onContextMenu={(e) => e.preventDefault()}

@@ -15,12 +15,17 @@ export default function StudentGroupFeed() {
   const id = params.id as string;
   const groups = useData((s) => s.groups);
   const posts = useData((s) => s.posts);
+  const loaded = useData((s) => s.loaded);
 
   const group = getGroup(groups, id);
   const feed = group ? postsForGroup(posts, id) : [];
   useFocusPost(feed.length > 0);
 
   if (!group) {
+    // Ma'lumot hali yuklanmagan bo'lsa (telefonda sekin internet) —
+    // "topilmadi" deb chalg'itmaymiz.
+    if (!loaded)
+      return <div className="py-20 text-center text-muted">Yuklanmoqda…</div>;
     return <div className="py-20 text-center text-muted">Guruh topilmadi.</div>;
   }
 
